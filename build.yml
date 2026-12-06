@@ -1,0 +1,41 @@
+name: Build QuickVoice
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find project
+        shell: pwsh
+        run: |
+          if (Test-Path QuickVoice.zip) {
+            Expand-Archive QuickVoice.zip -DestinationPath src -Force
+            $cm = Get-ChildItem src -Recurse -Filter CMakeLists.txt | Select-Object -First 1
+          } else {
+            $cm = Get-ChildItem -Recurse -Filter CMakeLists.txt | Select-Object -First 1
+          }
+          $dir = $cm.DirectoryName
+          if (-not (Test-Path "$dir/Source/QuickVoice.cpp")) {
+            Write-Error "Source/QuickVoice.cpp nahi mila. QuickVoice.zip ko repo ke main folder me upload karo."
+            exit 1
+          }
+          (Get-Content "$dir/CMakeLists.txt") -replace 'Mystd','Mstd' | Set-Content "$dir/CMakeLists.txt"
+          "PROJ=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S "$env:PROJ" -B build -A x64
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build --config Release --target QuickVoice_VST3
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickVoice-VST3
+          path: build/QuickVoice_artefacts/Release/VST3/
+          if-no-files-found: error
